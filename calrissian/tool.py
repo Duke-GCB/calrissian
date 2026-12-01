@@ -1,5 +1,6 @@
 from cwltool.command_line_tool import CommandLineTool
-from cwltool.workflow import default_make_tool
+from cwltool.process import shortname
+from cwltool.workflow import Workflow, WorkflowStep, default_make_tool
 from calrissian.dask import CalrissianCommandLineDaskJob, dask_req_validate
 from calrissian.job import CalrissianCommandLineJob
 import logging
@@ -12,6 +13,13 @@ class CalrissianCommandLineToolException(BaseException):
 
 
 class CalrissianCommandLineTool(CommandLineTool):
+
+    def job(self, job_order, output_callbacks, runtimeContext):
+        for job in super().job(job_order, output_callbacks, runtimeContext):
+            if isinstance(job, CalrissianCommandLineJob):
+                # Executors run jobs with their own runtime context.
+                job.step_name = getattr(runtimeContext, "step_name", None)
+            yield job
 
     def make_job_runner(self, runtimeContext):
         """
@@ -57,16 +65,30 @@ class CalrissianCommandLineTool(CommandLineTool):
         return CalrissianCommandLineJob
 
 
+class CalrissianWorkflowStep(WorkflowStep):
+
+    def job(self, job_order, output_callbacks, runtimeContext):
+        step_context = runtimeContext.copy()
+        step_context.step_name = shortname(self.id)
+        yield from super().job(job_order, output_callbacks, step_context)
+
+
+class CalrissianWorkflow(Workflow):
+
+    def make_workflow_step(self, toolpath_object, pos, loadingContext, parentworkflowProv=None):
+        return CalrissianWorkflowStep(toolpath_object, pos, loadingContext, parentworkflowProv)
+
+
 def calrissian_make_tool(spec, loadingContext):
     """
     Construct a Process object from a CWL document loaded into spec
     :param spec:
     :param loadingContext:
-    :return: For CommandLineTools, return our specialized subclass that can run on k8s.
-    For other types of documents, return the CWL default_make_tool
+    :return: Calrissian command-line tools and workflows, or the default CWL process.
     """
     if "class" in spec and spec["class"] == "CommandLineTool":
         return CalrissianCommandLineTool(spec, loadingContext)
-    else:
-        return default_make_tool(spec, loadingContext)
+    if "class" in spec and spec["class"] == "Workflow":
+        return CalrissianWorkflow(spec, loadingContext)
+    return default_make_tool(spec, loadingContext)
 

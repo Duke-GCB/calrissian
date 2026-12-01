@@ -53,6 +53,7 @@ for 30 minutes, producing 10 MB of outputs. It is not a hardware measurement.
 | Child `ram_megabyte_hours` | Requested decimal MB × elapsed hours |
 | Child `disk_megabytes` | Recorded output size converted from bytes to decimal MB; not scratch high-water usage |
 | Child `exit_code`, `name` | Recorded task exit code and job name |
+| Child `step_name` | Short name of the declaring CWL workflow step, local to its workflow. Omitted for standalone tools |
 | Child `node_selectors` | Recorded placement selectors; may be empty |
 | Root `start_time`, `finish_time` | Earliest recorded child start and latest recorded child finish |
 | Root `total_cpu_hours`, `total_ram_megabyte_hours` | Sums across recorded children |
@@ -64,6 +65,17 @@ One MB here is 1,000,000 bytes. A request of `512Mi` becomes **536.870912 MB**.
 CPU `500m` becomes 0.5 cores. Equal-time finish events are processed before start
 events when calculating overlap. The root interval does not include all runner
 startup, dependency resolution, scheduling, or image-pull time.
+
+Jobs from a scattered step share its `step_name` and keep their individual
+execution names. For example, these are the relevant fields from two child
+records for the `stage-in` step.
+
+```json
+[
+  { "name": "stage-in_1", "step_name": "stage-in" },
+  { "name": "stage-in_2", "step_name": "stage-in" }
+]
+```
 
 ## Failure and schema interpretation
 

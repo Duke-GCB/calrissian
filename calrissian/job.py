@@ -562,6 +562,7 @@ class CalrissianCommandLineJob(ContainerCommandLineJob):
         volume_builder.add_persistent_volume_entries_from_pod(self.runner_pod)
         self.volume_builder = volume_builder
         self.secret_staged_files = set()
+        self.step_name: str | None = None
 
     @staticmethod
     def redact_secrets(value, secret_store):
@@ -671,7 +672,7 @@ class CalrissianCommandLineJob(ContainerCommandLineJob):
         Convert the k8s-specific completion result into a report and submit it
         :param completion_result: calrissian.k8s.CompletionResult
         """
-        report = TimedResourceReport.create(self.name, completion_result, disk_bytes)
+        report = TimedResourceReport.create(self.name, completion_result, disk_bytes, step_name=self.step_name)
         Reporter.add_report(report)
 
     def dump_tool_logs(self, name, completion_result: CompletionResult, runtime_context):

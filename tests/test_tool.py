@@ -1,10 +1,16 @@
+from pathlib import Path
+
 from cwltool.command_line_tool import check_adjust
 from cwltool.errors import WorkflowException
+from cwltool.executors import SingleJobExecutor
+from cwltool.load_tool import load_tool
 from unittest import TestCase
 from unittest.mock import Mock, patch, call
 from calrissian.dask import CalrissianCommandLineDaskJob
 from calrissian.tool import CalrissianCommandLineTool, calrissian_make_tool, CalrissianCommandLineToolException
-from calrissian.context import CalrissianLoadingContext
+from calrissian.context import CalrissianLoadingContext, CalrissianRuntimeContext
+from calrissian.job import CalrissianCommandLineJob
+from calrissian.k8s import CompletionResult
 from calrissian.main import add_custom_schema
 
 
@@ -132,3 +138,39 @@ class CalrissianCommandLineToolTestCase(TestCase):
         runner = tool.make_job_runner(runtimeContext)
 
         self.assertEqual(runner, CalrissianCommandLineDaskJob)
+
+
+class WorkflowStepNameTestCase(TestCase):
+
+    def test_dispatch_carries_the_declared_step_name(self):
+        executions = []
+
+        def run(job, runtime_context):
+            executions.append((job.name, job.step_name))
+            job.report(CompletionResult(0, "1", "256Mi", None, None, [], {}), 0)
+            job.output_callback({}, "success")
+
+        fixture = (Path(__file__).parent / "fixtures" / "usage-step-names.cwl").as_uri()
+        with (patch.object(CalrissianCommandLineJob, "run", run),
+              patch("calrissian.job.KubernetesClient"),
+              patch("calrissian.job.KubernetesVolumeBuilder"),
+              patch("calrissian.job.Reporter.add_report") as add_report):
+            for fragment, inputs in (("main", {"items": ["a", "b"]}), ("echo", {"message": "c"})):
+                tool = load_tool(f"{fixture}#{fragment}", CalrissianLoadingContext())
+                _, status = SingleJobExecutor()(tool, inputs, CalrissianRuntimeContext({"basedir": "."}))
+                self.assertEqual(status, "success")
+
+        self.assertCountEqual(
+            [step_name for _, step_name in executions],
+            ["stage-in", "stage-in", "prepare_2", "convert", None],
+        )
+        scatter_names = [name for name, step_name in executions if step_name == "stage-in"]
+        self.assertEqual(len(set(scatter_names)), 2)
+
+        children = [record.args[0].to_dict() for record in add_report.call_args_list]
+        self.assertEqual([child["name"] for child in children], [name for name, _ in executions])
+        for child, (_, step_name) in zip(children, executions):
+            if step_name is None:
+                self.assertNotIn("step_name", child)
+            else:
+                self.assertEqual(child["step_name"], step_name)

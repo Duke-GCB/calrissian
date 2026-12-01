@@ -13,6 +13,10 @@ $defs:
         type: string
         description: The name of the child process.
         example: node_crop_6
+      step_name:
+        type: string
+        description: Short name of the declaring CWL workflow step. Omitted for standalone tools.
+        examples: [node_crop]
       start_time:
         type: string
         format: date-time

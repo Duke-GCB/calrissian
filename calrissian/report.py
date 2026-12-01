@@ -115,12 +115,14 @@ class TimedResourceReport(TimedReport):
     duration of the timed report. These values, by convention, are the kubernetes **requested**
     resources (not limits or actual).
     """
-    def __init__(self, cpus=0, ram_megabytes=0, disk_megabytes=0, exit_code=0, node_selectors=None, *args, **kwargs):
+    def __init__(self, cpus=0, ram_megabytes=0, disk_megabytes=0, exit_code=0, node_selectors=None,
+                 *args, step_name=None, **kwargs):
         self.cpus = cpus
         self.ram_megabytes = ram_megabytes
         self.disk_megabytes = disk_megabytes
         self.exit_code = exit_code
         self.node_selectors = node_selectors if node_selectors is not None else {}
+        self.step_name = step_name
         super(TimedResourceReport, self).__init__(*args, **kwargs)
 
     def ram_megabyte_hours(self):
@@ -142,19 +144,22 @@ class TimedResourceReport(TimedReport):
         result['ram_megabyte_hours'] = self.ram_megabyte_hours()
         result['cpu_hours'] = self.cpu_hours()
         result['exit_code'] = self.exit_code
+        if self.step_name is not None:
+            result['step_name'] = self.step_name
         if self.node_selectors:
             result['node_selectors'] = self.node_selectors
         return result
 
     @classmethod
-    def create(cls, name, completion_result, disk_bytes):
+    def create(cls, name, completion_result, disk_bytes, *, step_name=None):
         cpus = CPUParser.parse(completion_result.cpus)
         ram_megabytes = MemoryParser.parse_to_megabytes(completion_result.memory)
         disk_megabytes = MemoryParser.parse_to_megabytes(str(disk_bytes))
 
         return cls(name=name, start_time=completion_result.start_time, finish_time=completion_result.finish_time, cpus=cpus,
                    ram_megabytes=ram_megabytes, disk_megabytes=disk_megabytes,
-                   exit_code=completion_result.exit_code, node_selectors=completion_result.node_selectors)
+                   exit_code=completion_result.exit_code, node_selectors=completion_result.node_selectors,
+                   step_name=step_name)
 
 
 class Event(object):
